@@ -638,6 +638,9 @@ binds {
     // Ваш основной конфиг niri
 
 switch-events {
+    lid-close { spawn "niri" "msg" "action" "power-off-monitors"; }
+    lid-open { spawn "niri" "msg" "action" "power-on-monitors"; }
+
     // Автоматически показывать клавиатуру когда вы отсоединили клавиатуру
     tablet-mode-on {
         spawn "sh" "-c" "pkill -SIGUSR2 wvkbd-mobintl";

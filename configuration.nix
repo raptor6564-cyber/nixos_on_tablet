@@ -21,6 +21,13 @@ in
     enable = true;
   };
 
+  # Niri handles display power on lid events.
+  services.logind.settings.Login = {
+    HandleLidSwitch = "ignore";
+    HandleLidSwitchExternalPower = "ignore";
+    HandleLidSwitchDocked = "ignore";
+  };
+
   services.udev.extraHwdb = ''
 sensor:modalias:*
  ACCEL_MOUNT_MATRIX=1, 0, 0; 0, 1, 0; 0, 0, 1

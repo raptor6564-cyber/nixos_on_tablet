@@ -18,11 +18,13 @@
     pavucontrol
     rustdesk
     drawing
-    keepassxc
     rclone
     libreoffice
     nautilus
     unstable.handy
+    nmap
+    unstable.codex
+    bubblewrap
   ];
 
   # .pgpass
@@ -208,6 +210,11 @@
           };
         };
       };
+    };
+
+    keepassxc = {
+      enable = true;
+      package = unstable.keepassxc;
     };
   };
 }

@@ -2,7 +2,13 @@
 # your system. Help is available in the configuration.nix(5) man page, on
 # https://search.nixos.org/options and in the NixOS manual (`nixos-help`).
 
-{ config, lib, pkgs, inputs, ... }:
+{ config, lib, pkgs, inputs, nixpkgs-unstable, ... }:
+let
+  unstable = import nixpkgs-unstable.outPath {
+    inherit (pkgs) system;
+    config = config.nixpkgs.config;
+  };
+in
 {
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
@@ -54,6 +60,7 @@ sensor:modalias:*
 
   # Приоритеты реального времени для аудио (рекомендуется)
   security.rtkit.enable = true;
+  security.polkit.enable = true;
 
   environment.etc."strongswan.conf".text = "";
 
@@ -173,9 +180,17 @@ sensor:modalias:*
     rclone
     lsof
     xwayland-satellite
+    (pkgs.runCommand "keepassxc-polkit-policy" {} ''
+      mkdir -p "$out/share/polkit-1/actions"
+
+      ln -s \
+        "${unstable.keepassxc}/share/polkit-1/actions/org.keepassxc.KeePassXC.policy" \
+        "$out/share/polkit-1/actions/"
+    '')
   ];
 
   environment.variables.EDITOR = "nvim";
+
 
   programs = {
     amnezia-vpn.enable = true;

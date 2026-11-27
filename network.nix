@@ -6,7 +6,49 @@
   networking.networkmanager = {
     enable = true;  # Easiest to use and most distros use this by default.
     plugins = with pkgs; [ networkmanager-l2tp networkmanager-strongswan ];
+
+    ensureProfiles = {
+      environmentFiles = [ config.age.secrets.smbusiness-vpn-env.path ];
+      profiles.smbusiness-nixos = {
+        connection = {
+          # Use a separate UUID while testing alongside the existing profile.
+          id = "SMBusiness (NixOS)";
+          uuid = "0728b907-424c-4a6d-954b-c2d4a601b4a7";
+          type = "vpn";
+          autoconnect = false;
+        };
+        vpn = {
+          service-type = "org.freedesktop.NetworkManager.l2tp";
+          gateway = "$SMBUSINESS_VPN_GATEWAY";
+          ipsec-enabled = "yes";
+          machine-auth-type = "psk";
+          ipsec-psk-flags = 0;
+          user-auth-type = "password";
+          user = "$SMBUSINESS_VPN_USER";
+          password-flags = 0;
+        };
+        vpn-secrets = {
+          ipsec-psk = "$SMBUSINESS_VPN_SECRETS_IPSEC_PSK";
+          password = "$SMBUSINESS_VPN_SECRETS_PASSWORD";
+        };
+        ipv4 = {
+          method = "auto";
+          never-default = true;
+          ignore-auto-routes = true;
+          dns = "$SMBUSINESS_IPV4_DNS";
+          route1 = "$SMBUSINESS_IPV4_ROUTE1";
+          route2 = "$SMBUSINESS_IPV4_ROUTE2";
+        };
+        ipv6 = {
+          method = "disabled";
+          addr-gen-mode = "$SMBUSINESS_IPV6_ADDR_GEN_MODE";
+        };
+      };
+    };
   };
+
+  age.secrets.smbusiness-vpn-env.file = ./secrets/smbusiness-vpn.env.age;
+
   services.strongswan.enable = true;
   services.xl2tpd.enable = true;
   services.strongswan.secrets = [ "ipsec.d/ipsec.nm-l2tp.secrets" ];

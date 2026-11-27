@@ -117,6 +117,7 @@
   };
 
   services.awww.enable = true;
+  services.polkit-gnome.enable = true;
 
   programs = {
     dbeaver = {

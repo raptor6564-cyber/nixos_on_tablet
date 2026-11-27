@@ -21,6 +21,7 @@
     rclone
     libreoffice
     nautilus
+    networkmanagerapplet # Provides nm-connection-editor for the application launcher.
     unstable.handy
     wtype # Handy uses it to paste transcriptions on Wayland.
     nmap
@@ -117,7 +118,9 @@
   };
 
   services.awww.enable = true;
+  services.network-manager-applet.enable = true;
   services.polkit-gnome.enable = true;
+  xsession.preferStatusNotifierItems = true;
 
   programs = {
     dbeaver = {

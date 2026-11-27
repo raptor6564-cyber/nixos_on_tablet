@@ -103,10 +103,13 @@ sensor:modalias:*
   # services.flatpak.enable = true;
   # xdg.portal.enable = true;
 
+  # Handy Keys uses evdev and uinput for push-to-talk on Wayland.
+  hardware.uinput.enable = true;
+
   # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users.koshchei = {
     isNormalUser = true;
-    extraGroups = [ "wheel" "audio" "wireshark" "input" ]; # Enable ‘sudo’ for the user.
+    extraGroups = [ "wheel" "audio" "wireshark" "input" "uinput" ];
   };
 
   nixpkgs = {

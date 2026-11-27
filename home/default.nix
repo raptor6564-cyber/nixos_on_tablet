@@ -22,6 +22,7 @@
     libreoffice
     nautilus
     unstable.handy
+    wtype # Handy uses it to paste transcriptions on Wayland.
     nmap
     unstable.codex
     bubblewrap

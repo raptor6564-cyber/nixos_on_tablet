@@ -1,17 +1,19 @@
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, unstable, ... }:
 let
   waybarConfig = builtins.readFile ./config.jsonc;
 in
 {
   programs.waybar = {
     enable = true;
+    # Waybar 0.16 fixes a backlight worker crash when an output is removed.
+    package = unstable.waybar;
 
     settings.main = builtins.fromJSON waybarConfig;
 
   # The state version is required and should stay at the version you
   # originally installed.
     style = ''
-      @import url("file://${pkgs.waybar}/etc/xdg/waybar/style.css");
+      @import url("file://${config.programs.waybar.package}/etc/xdg/waybar/style.css");
 
       #custom-launcher {
         background-color: #228B22;

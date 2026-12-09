@@ -1,0 +1,48 @@
+diff --git a/include/ASlider.hpp b/include/ASlider.hpp
+--- a/include/ASlider.hpp
++++ b/include/ASlider.hpp
+@@ -2,6 +2,7 @@
+
+ #include "AModule.hpp"
+ #include "gtkmm/scale.h"
++#include "sigc++/connection.h"
+
+ namespace waybar {
+
+@@ -14,6 +15,7 @@
+   bool vertical_ = false;
+   int min_ = 0, max_ = 100, curr_ = 50;
+   Gtk::Scale scale_;
++  sigc::connection value_changed_connection_;
+ };
+
+ }  // namespace waybar
+\ No newline at end of file
+diff --git a/src/ASlider.cpp b/src/ASlider.cpp
+--- a/src/ASlider.cpp
++++ b/src/ASlider.cpp
+@@ -15,7 +15,8 @@
+   }
+   scale_.get_style_context()->add_class(MODULE_CLASS);
+   event_box_.add(scale_);
+-  scale_.signal_value_changed().connect(sigc::mem_fun(*this, &ASlider::onValueChanged));
++  value_changed_connection_ =
++      scale_.signal_value_changed().connect(sigc::mem_fun(*this, &ASlider::onValueChanged));
+
+   if (config_["min"].isUInt()) {
+     min_ = config_["min"].asUInt();
+diff --git a/src/modules/backlight_slider.cpp b/src/modules/backlight_slider.cpp
+--- a/src/modules/backlight_slider.cpp
++++ b/src/modules/backlight_slider.cpp
+@@ -12,7 +12,11 @@
+
+ void BacklightSlider::update() {
+   uint16_t brightness = backend.get_scaled_brightness(preferred_device_);
++  // The actual brightness can be zero while the display is powered off.
++  // Updating the slider must not write that value back to the device.
++  value_changed_connection_.block();
+   scale_.set_value(brightness);
++  value_changed_connection_.unblock();
+ }
+
+ void BacklightSlider::onValueChanged() {

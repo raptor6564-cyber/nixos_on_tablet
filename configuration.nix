@@ -2,24 +2,32 @@
 # your system. Help is available in the configuration.nix(5) man page, on
 # https://search.nixos.org/options and in the NixOS manual (`nixos-help`).
 
-{ config, lib, pkgs, inputs, ... }:
+{ config, lib, pkgs, inputs, nixpkgs-unstable, ... }:
 let
-  driftwm = inputs.driftwm.packages.${pkgs.stdenv.hostPlatform.system}.default;
-  # Скрипт для включения/выключения wvkbd
-  wvkbd-toggle = pkgs.writeShellScriptBin "wvkbd-toggle" ''
-    PIDS=$(pgrep -x wvkbd-mobintl)
-    if [ -z "$PIDS" ]; then
-      ${pkgs.wvkbd}/bin/wvkbd-mobintl -L 300
-    else
-      killall -34 wvkbd-mobintl
-    fi
-  '';
+  unstable = import nixpkgs-unstable.outPath {
+    inherit (pkgs) system;
+    config = config.nixpkgs.config;
+  };
 in
 {
-  boot.blacklistedKernelModules = [ "ilitek_ts_i2c" ];
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
+
+  # boot.blacklistedKernelModules = [ "ilitek_ts_i2c" ];
   boot.kernelParams = [ "iio.allow_sysfs_buffer=1" ];
 
   hardware.sensor.iio.enable = true;
+
+  services.iio-niri = {
+    enable = true;
+  };
+
+  # Niri handles display power on lid events.
+  services.logind.settings.Login = {
+    HandleLidSwitch = "ignore";
+    HandleLidSwitchExternalPower = "ignore";
+    HandleLidSwitchDocked = "ignore";
+  };
+
   services.udev.extraHwdb = ''
 sensor:modalias:*
  ACCEL_MOUNT_MATRIX=1, 0, 0; 0, 1, 0; 0, 0, 1
@@ -32,16 +40,40 @@ sensor:modalias:*
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
+  systemd.tmpfiles.rules = [ "L /etc/ipsec.secrets - - - - /etc/ipsec.d/ipsec.nm-l2tp.secrets" ];
+
+  # --- Bluetooth ---
+  hardware.bluetooth = {
+    enable = true;        # Включает демон bluez
+    powerOnBoot = false;   # Включать модуль при загрузке
+
+  # Автоподключение ранее сопряжённых устройств
+    settings = {
+      General = {
+        AutoEnable = false;
+        FastConnectable = true;
+      };
+    };
+  };
+
+  # --- Звук через PipeWire ---
+  services.pipewire = {
+    enable = true;
+    alsa.enable = true;
+    alsa.support32Bit = true;   # Для 32-битных приложений, если нужны
+    pulse.enable = true;        # Совместимость с PulseAudio-приложениями
+    wireplumber.enable = true;  # Менеджер сессий (обязателен для PipeWire)
+  };
+
+  # Приоритеты реального времени для аудио (рекомендуется)
+  security.rtkit.enable = true;
+  security.polkit.enable = true;
+
+  environment.etc."strongswan.conf".text = "";
+
   # Set your time zone.
   time.timeZone = "Europe/Minsk";
 
-  networking.networkmanager = {
-    enable = true;  # Easiest to use and most distros use this by default.
-    plugins = with pkgs; [ networkmanager-l2tp networkmanager-strongswan ];
-  };
-  services.strongswan.enable = true;
-  services.xl2tpd.enable = true;
-  services.strongswan.secrets = [ "ipsec.d/ipsec.nm-l2tp.secrets" ];
   # Configure network proxy if necessary
   # networking.proxy.default = "http://user:password@proxy:port/";
   # networking.proxy.noProxy = "127.0.0.1,localhost,internal.domain";
@@ -72,85 +104,19 @@ sensor:modalias:*
   # Enable CUPS to print documents.
   # services.printing.enable = true;
 
-  # Enable sound.
-  # services.pulseaudio.enable = true;
-  # OR
-  services.pipewire = {
-    enable = true;
-    pulse.enable = true;
-  };
-
   # Enable touchpad support (enabled default in most desktopManager).
   # services.libinput.enable = true;
 
   # services.flatpak.enable = true;
   # xdg.portal.enable = true;
 
+  # Handy Keys uses evdev and uinput for push-to-talk on Wayland.
+  hardware.uinput.enable = true;
+
   # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users.koshchei = {
     isNormalUser = true;
-    extraGroups = [ "wheel" ]; # Enable ‘sudo’ for the user.
-    # shell = pkgs.zsh;
-    packages = with pkgs; [
-      keepassxc
-    ];
-  };
-
-  home-manager = {
-    # users.jdoe = ./home.nix;
-
-    # Optionally, use extraSpecialArgs to pass
-    # arguments to home.nix
-    users.koshchei = { pkgs, ... }: {
-      home = {
-	packages = with pkgs; [ atool httpie blink-qt virt-viewer virt-manager ];
-	stateVersion = "25.11";
-	# sessionVariables.EDITOR = "nvim";
-      };
-  
-      xdg.enable = true;
-      xdg.userDirs.enable = true;
-      xdg.userDirs.createDirectories = true;
-      xdg.desktopEntries = {
-	"blink-qt" = { # Создайте запись для своего приложения
-	  name = "blink-qt";
-	  exec = "/home/koshchei/.nix-profile/bin/blink";
-	  terminal = false;
-	  type = "Application";
-	  categories = [ "Utility" ];
-	  icon = "/home/koshchei/.nix-profile/share/blink/icons/blink.ico";
-	mimeType = [ "message/sip" ];
-	  # Другие параметры по необходимости
-	};
-      };
-  
-      dconf = {
-	enable = true;
-	settings = {
-	  "org/gnome/desktop/input-sources" = {
-	    xkb-options = [ "ctrl:nocaps" ];
-	  };
-	  "org/gnome/shell" = {
-	    # disable-user-extensions = true; # Optionally disable user extensions entirely
-	    enabled-extensions = [
-	      # Put UUIDs of extensions that you want to enable here.
-	      # If the extension you want to enable is packaged in nixpkgs,
-	      # you can easily get its UUID by accessing its extensionUuid
-	      # field (look at the following example).
-	      pkgs.gnomeExtensions.gnome-40-ui-improvements.extensionUuid
-              pkgs.gnomeExtensions.bing-wallpaper-changer.extensionUuid
-	    ];
-	  };
-    
-	  "org/gnome/shell/extensions/bing-wallpaper-changer" = {
-            hide = false;
-	    set-background = true;
-	  };
-	};
-      };
-
-      services.swww.enable = true;
-    };
+    extraGroups = [ "wheel" "audio" "wireshark" "input" "uinput" ];
   };
 
   nixpkgs = {
@@ -164,17 +130,15 @@ sensor:modalias:*
         });
       })
     ];
-    config.permittedInsecurePackages = [ "libsoup-2.74.3" ];
-  };
-
-  programs.firefox.enable = true;
-  programs.foot = {
-    enable = true;
-    theme = "kitty";
-    enableFishIntegration = true;
-    settings = {
-      main.font = "CousineNerdFontMono:size=15";
-      scrollback.lines = 10000;
+    config = {
+      permittedInsecurePackages = [ "libsoup-2.74.3" ];
+      allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [
+        "7zz"
+        "uasm"
+        "anydesk"
+        "libsciter"
+        "obsidian"
+      ];
     };
   };
 
@@ -199,8 +163,7 @@ sensor:modalias:*
     htop
     tcpdump
     tmux
-    zsh
-    oh-my-zsh
+    networkmanager-l2tp
     gnomeExtensions.gnome-40-ui-improvements
     gnomeExtensions.bing-wallpaper-changer
     wl-clipboard
@@ -210,37 +173,90 @@ sensor:modalias:*
     libinput
     pciutils
     usbutils
-    (yazi.override {
-		_7zz = _7zz-rar;  # Support for RAR extraction
-     })
-    driftwm
     # nerd-fonts.cousine
-    fuzzel
     # sfwbar
     wev
     brightnessctl
     remmina
     telegram-desktop
 
-    wvkbd
-    wvkbd-toggle
-    gnumake
+    fishPlugins.autopair
+    fishPlugins.done
+    fishPlugins.z
+
+    blueman        # GUI-апплет для управления устройствами
+    xxd
+    anydesk
+    rclone
+    lsof
+    xwayland-satellite
+    (pkgs.runCommand "keepassxc-polkit-policy" {} ''
+      mkdir -p "$out/share/polkit-1/actions"
+
+      ln -s \
+        "${unstable.keepassxc}/share/polkit-1/actions/org.keepassxc.KeePassXC.policy" \
+        "$out/share/polkit-1/actions/"
+    '')
   ];
 
-  nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [
-    "7zz"
-  ];
+  environment.variables.EDITOR = "nvim";
 
-  # Some programs need SUID wrappers, can be configured further or are
-  # started in user sessions.
-  # programs.mtr.enable = true;
-  # programs.gnupg.agent = {
-  #   enable = true;
-  #   enableSSHSupport = true;
-  # };
 
-  # List services that you want to enable:
-  programs.niri.enable = true;
+  programs = {
+    amnezia-vpn.enable = true;
+
+    wireshark = {
+      enable = true;
+      dumpcap.enable = true;
+      package = pkgs.wireshark;
+    };
+
+    niri = {
+      enable = true;
+      useNautilus = true;
+    };
+
+    fish = {
+      enable = true;
+      shellInit = ''
+        fish_vi_key_bindings
+      '';
+      interactiveShellInit = ''
+        set fish_greeting # Disable greeting
+      '';
+    };
+
+    bash = {
+      interactiveShellInit = ''
+        if [[ $(${pkgs.procps}/bin/ps --no-header --pid=$PPID --format=comm) != "fish" && -z ''${BASH_EXECUTION_STRING} ]]
+        then
+          shopt -q login_shell && LOGIN_OPTION='--login' || LOGIN_OPTION=""
+          exec ${pkgs.fish}/bin/fish $LOGIN_OPTION
+        fi
+      '';
+    };
+
+    virt-manager.enable = true;
+
+    nautilus-open-any-terminal = {
+      enable = true;
+      terminal = "foot";
+    };
+
+    foot = {
+      enable = true;
+      theme = "kitty";
+      enableFishIntegration = true;
+      settings = {
+        main = {
+          font = "CousineNerdFontMono:size=14";
+        };
+        scrollback = {
+          lines = 10000;
+        };
+      };
+    };
+  };
 
   # Enable the OpenSSH daemon.
   services.openssh.enable = true;

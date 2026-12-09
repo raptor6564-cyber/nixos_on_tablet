@@ -1,73 +1,85 @@
 { config, lib, pkgs, ... }:
+let
+  smbusinessDomain = "smbusiness.by";
+  dnsmasqPort = 53053;
+in
 {
-  services.strongswan.enable = true;
-  services.strongswan.setup = {
-    uniqueids = "no";
-  };
+  networking.hostName = "mytablet"; # Define your hostname.
+  # Pick only one of the below networking options.
+  # networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.
+  networking.networkmanager = {
+    enable = true;  # Easiest to use and most distros use this by default.
+    plugins = with pkgs; [ networkmanager-l2tp networkmanager-strongswan ];
 
-  services.strongswan.connections = {
-    myvpn = {
-      auto = "add";
-      keyexchange = "ikev1";
-      type = "transport";
-      left = "%defaultroute";
-      leftprotoport = "17/1701";
-      leftsubnet = "";
-      right = "93.125.121.153";
-      rightprotoport = "17/1701";
-      rightsubnet = "";
-      authby = "psk";
-      ike = "aes256-sha256-modp2048";        # фаза 1 работает
-      esp = "aes128-sha1-modp2048";        # начните с этого, с PFS
-      keyingtries = "%forever";
-      dpdaction = "restart";
-      dpddelay = "30s";
-      dpdtimeout = "120s";
+    ensureProfiles = {
+      environmentFiles = [ config.age.secrets.smbusiness-vpn-env.path ];
+      profiles.smbusiness-nixos = {
+        connection = {
+          # Use a separate UUID while testing alongside the existing profile.
+          id = "SMBusiness (NixOS)";
+          uuid = "0728b907-424c-4a6d-954b-c2d4a601b4a7";
+          type = "vpn";
+          autoconnect = false;
+        };
+        vpn = {
+          service-type = "org.freedesktop.NetworkManager.l2tp";
+          gateway = "$SMBUSINESS_VPN_GATEWAY";
+          ipsec-enabled = "yes";
+          machine-auth-type = "psk";
+          ipsec-psk-flags = 0;
+          user-auth-type = "password";
+          user = "$SMBUSINESS_VPN_USER";
+          password-flags = 0;
+        };
+        vpn-secrets = {
+          ipsec-psk = "$SMBUSINESS_VPN_SECRETS_IPSEC_PSK";
+          password = "$SMBUSINESS_VPN_SECRETS_PASSWORD";
+        };
+        ipv4 = {
+          method = "auto";
+          never-default = true;
+          ignore-auto-routes = true;
+          ignore-auto-dns = true;
+          route1 = "$SMBUSINESS_IPV4_ROUTE1";
+          route2 = "$SMBUSINESS_IPV4_ROUTE2";
+        };
+        ipv6 = {
+          method = "disabled";
+          addr-gen-mode = "$SMBUSINESS_IPV6_ADDR_GEN_MODE";
+        };
+      };
     };
   };
 
-  services.strongswan.secrets = [
-    "${pkgs.writeText "ipsec-psk.secrets" ''
-      %any 93.125.121.153 : PSK "CL*Z%{3h2abh?eifZ7"
-    ''}"
-  ];
+  services.resolved.dnsDelegates.smbusiness.Delegate = {
+    DNS = "127.0.0.1:${toString dnsmasqPort}";
+    Domains = "~${smbusinessDomain}";
+    DefaultRoute = false;
+  };
 
-  # Максимальное логирование в syslog (смотрим через journalctl)
-  environment.etc."strongswan.conf".text = ''
-    charon {
-      load_modular = yes
-      syslog {
-        identifier = charon
-        daemon {
-          default = 4
-          ike = 4
-          cfg = 4
-          knl = 2
-          net = 2
-        }
-      }
-    }
-  '';
+  services.dnsmasq = {
+    enable = true;
+    resolveLocalQueries = false;
+    settings = {
+      bind-interfaces = true;
+      listen-address = "127.0.0.1";
+      port = dnsmasqPort;
+      no-resolv = true;
+      no-hosts = true;
+      address = "/${smbusinessDomain}/93.125.121.153";
+      local = "/${smbusinessDomain}/";
+    };
+  };
 
+  age.secrets.smbusiness-vpn-env.file = ./secrets/smbusiness-vpn.env.age;
+
+  services.strongswan.enable = true;
   services.xl2tpd.enable = true;
-
-  environment.etc."xl2tpd/xl2tpd.conf".text = ''
-    [global]
-    listen-addr = 0.0.0.0
-    port = 1701
-
-    [lac myvpn]
-    lns = 93.125.121.153
-    pppoptfile = /etc/ppp/options.xl2tpd.mylac
-    require-mschapv2 = yes
-    refuse-eap = yes
-  '';
-
-  environment.etc."ppp/options.xl2tpd.mylac".text = ''
-    noauth
-    refuse-eap
-    require-mschapv2
-    user "a_suhovarov"
-    password "P4AeG5FWYvDhEtR"
-  '';
+  services.strongswan.secrets = [ "ipsec.d/ipsec.nm-l2tp.secrets" ];
+  # services.strongswan.secrets = [
+  #   {
+  #     name = "ipsec-nm-l2tp";
+  #     path = "ipsec.nm-l2tp.secrets";
+  #   }
+  # ];
 }

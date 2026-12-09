@@ -6,7 +6,10 @@ in
   programs.waybar = {
     enable = true;
     # Waybar 0.16 fixes a backlight worker crash when an output is removed.
-    package = unstable.waybar;
+    package = unstable.waybar.overrideAttrs (old: {
+      # https://github.com/Alexays/Waybar/issues/3359
+      patches = (old.patches or []) ++ [ ./backlight-slider-no-writeback.patch ];
+    });
 
     settings.main = builtins.fromJSON waybarConfig;
 

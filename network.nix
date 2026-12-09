@@ -1,4 +1,8 @@
 { config, lib, pkgs, ... }:
+let
+  smbusinessDomain = "smbusiness.by";
+  dnsmasqPort = 53053;
+in
 {
   networking.hostName = "mytablet"; # Define your hostname.
   # Pick only one of the below networking options.
@@ -35,7 +39,7 @@
           method = "auto";
           never-default = true;
           ignore-auto-routes = true;
-          dns = "$SMBUSINESS_IPV4_DNS";
+          ignore-auto-dns = true;
           route1 = "$SMBUSINESS_IPV4_ROUTE1";
           route2 = "$SMBUSINESS_IPV4_ROUTE2";
         };
@@ -44,6 +48,26 @@
           addr-gen-mode = "$SMBUSINESS_IPV6_ADDR_GEN_MODE";
         };
       };
+    };
+  };
+
+  services.resolved.dnsDelegates.smbusiness.Delegate = {
+    DNS = "127.0.0.1:${toString dnsmasqPort}";
+    Domains = "~${smbusinessDomain}";
+    DefaultRoute = false;
+  };
+
+  services.dnsmasq = {
+    enable = true;
+    resolveLocalQueries = false;
+    settings = {
+      bind-interfaces = true;
+      listen-address = "127.0.0.1";
+      port = dnsmasqPort;
+      no-resolv = true;
+      no-hosts = true;
+      address = "/${smbusinessDomain}/93.125.121.153";
+      local = "/${smbusinessDomain}/";
     };
   };
 
@@ -58,12 +82,4 @@
   #     path = "ipsec.nm-l2tp.secrets";
   #   }
   # ];
-
-  #  93.125.121.153 svn.smbusiness.by
-  networking.extraHosts = ''
-    93.125.121.153 demo2.smbusiness.by
-    93.125.121.153 demo3.smbusiness.by
-    93.125.121.153 demo4.smbusiness.by
-    93.125.121.153 wiki.smbusiness.by
-  '';
 }

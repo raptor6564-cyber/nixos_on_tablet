@@ -13,10 +13,10 @@ in
 
     ensureProfiles = {
       environmentFiles = [ config.age.secrets.smbusiness-vpn-env.path ];
-      profiles.smbusiness-nixos = {
+      profiles.smbusiness-l2tp = {
         connection = {
           # Use a separate UUID while testing alongside the existing profile.
-          id = "SMBusiness (NixOS)";
+          id = "SMBusiness L2TP\\\\IPSec";
           uuid = "0728b907-424c-4a6d-954b-c2d4a601b4a7";
           type = "vpn";
           autoconnect = false;

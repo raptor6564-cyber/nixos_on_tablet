@@ -163,6 +163,7 @@ sensor:modalias:*
     htop
     tcpdump
     tmux
+    tmuxinator
     networkmanager-l2tp
     gnomeExtensions.gnome-40-ui-improvements
     gnomeExtensions.bing-wallpaper-changer

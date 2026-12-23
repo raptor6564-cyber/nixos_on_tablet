@@ -5,4 +5,5 @@ in {
   "rclone-gdrive-token.age".publicKeys = [ koshchei ];
   "rclone-ydisk-token.age".publicKeys = [ koshchei ];
   "smbusiness-vpn.env.age".publicKeys = [ mytabletHost ];
+  "smbusiness-samba-work.age".publicKeys = [ mytabletHost ];
 }

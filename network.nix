@@ -1,7 +1,34 @@
 { config, lib, pkgs, ... }:
 let
   smbusinessDomain = "smbusiness.by";
+  smbusinessVpnUuid = "0728b907-424c-4a6d-954b-c2d4a601b4a7";
+  smbusinessSambaHost = "192.168.0.133";
   dnsmasqPort = 53053;
+
+  sambaWorkDispatcher = pkgs.writeShellScript "smbusiness-samba-work" ''
+    if [[ "''${CONNECTION_UUID:-}" != "${smbusinessVpnUuid}" ]]; then
+      exit 0
+    fi
+
+    case "$2" in
+      vpn-up)
+        # A queued vpn-up can run after the tunnel has already gone away.
+        if [[ -z "''${VPN_IP_IFACE:-}" ]] ||
+          ! route=$(${pkgs.iproute2}/bin/ip -o -4 route get ${smbusinessSambaHost}) ||
+          [[ " $route " != *" dev $VPN_IP_IFACE "* ]]; then
+          echo "Skipping /mnt/work: ${smbusinessSambaHost} is not routed through the SMBusiness VPN" >&2
+          exit 0
+        fi
+        exec ${pkgs.systemd}/bin/systemctl --no-block start mnt-work.mount
+        ;;
+      vpn-pre-down)
+        exec ${pkgs.systemd}/bin/systemctl stop mnt-work.mount
+        ;;
+      vpn-down)
+        exec ${pkgs.systemd}/bin/systemctl --no-block stop mnt-work.mount
+        ;;
+    esac
+  '';
 in
 {
   networking.hostName = "mytablet"; # Define your hostname.
@@ -10,6 +37,10 @@ in
   networking.networkmanager = {
     enable = true;  # Easiest to use and most distros use this by default.
     plugins = with pkgs; [ networkmanager-l2tp networkmanager-strongswan ];
+    dispatcherScripts = [
+      { source = sambaWorkDispatcher; type = "basic"; }
+      { source = sambaWorkDispatcher; type = "pre-down"; }
+    ];
 
     ensureProfiles = {
       environmentFiles = [ config.age.secrets.smbusiness-vpn-env.path ];
@@ -17,7 +48,7 @@ in
         connection = {
           # Use a separate UUID while testing alongside the existing profile.
           id = "SMBusiness L2TP\\\\IPSec";
-          uuid = "0728b907-424c-4a6d-954b-c2d4a601b4a7";
+          uuid = smbusinessVpnUuid;
           type = "vpn";
           autoconnect = false;
         };
@@ -51,6 +82,28 @@ in
     };
   };
 
+  systemd.mounts = [
+    {
+      description = "SMBusiness Samba work share";
+      what = "//${smbusinessSambaHost}/work";
+      where = "/mnt/work";
+      type = "cifs";
+      options = lib.concatStringsSep "," [
+        "credentials=${config.age.secrets.smbusiness-samba-work.path}"
+        "uid=koshchei"
+        "gid=users"
+        "file_mode=0600"
+        "dir_mode=0700"
+        "nosuid"
+        "nodev"
+      ];
+      mountConfig = {
+        TimeoutSec = "10s";
+        LazyUnmount = true;
+      };
+    }
+  ];
+
   services.resolved.dnsDelegates.smbusiness.Delegate = {
     DNS = "127.0.0.1:${toString dnsmasqPort}";
     Domains = "~${smbusinessDomain}";
@@ -72,6 +125,7 @@ in
   };
 
   age.secrets.smbusiness-vpn-env.file = ./secrets/smbusiness-vpn.env.age;
+  age.secrets.smbusiness-samba-work.file = ./secrets/smbusiness-samba-work.age;
 
   services.strongswan.enable = true;
   services.xl2tpd.enable = true;

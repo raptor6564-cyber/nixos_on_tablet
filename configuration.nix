@@ -145,6 +145,7 @@ sensor:modalias:*
 
   fonts.packages = with pkgs; [
     nerd-fonts.cousine
+    nerd-fonts.iosevka-term
   ];
 
   xdg.terminal-exec.enable = true;
@@ -251,7 +252,7 @@ sensor:modalias:*
       enableFishIntegration = true;
       settings = {
         main = {
-          font = "CousineNerdFontMono:size=14";
+          font = "IosevkaTerm Nerd Font Mono:style=Regular:size=14";
         };
         scrollback = {
           lines = 10000;
